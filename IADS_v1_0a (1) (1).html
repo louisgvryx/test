@@ -1,0 +1,1072 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IADS — International Airport Designer Suite v1.0a</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #0f172a; --ink: #e2ecff; --muted: #a0b4e0; --line: #1e3a8a;
+    --blue: #2563eb; --blue-2: #3b82f6; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+    --card: #0b1530; --radius: 14px; --shadow: 0 10px 26px rgba(0,0,0,.35);
+    --white-bg: #ffffff; --black-ink: #111111;
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120; --panel: #0f172a; --ink: #e2ecff; --card: #0b1530;
+  }
+  [data-theme="light"] {
+    --bg: var(--white-bg); --panel: #f1f5f9; --ink: var(--black-ink); --card: #ffffff;
+    --line: #d1d5db; --muted: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, Segoe UI, Roboto, Arial; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; flex-wrap: nowrap; } /* Reduced margin */
+  h1 { margin: 0; font-size: 16px; letter-spacing: .2px; } /* Smaller title */
+  .sub { color: var(--muted); font-size: 11px; }
+  .row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .btn { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: #0b1636; color: var(--ink); cursor: pointer; font-weight: 800; font-size: 12px; }
+  [data-theme="light"] .btn { background: #f1f5f9; }
+  .btn:hover { background: var(--blue-2); border-color: var(--blue-2); color: #071024; }
+  .danger { background: #1f0b0b; border-color: #602b2b; }
+  .danger:hover { background: var(--red); border-color: var(--red); color: white; }
+  .good { background: #0b1f16; border-color: #2f6a54; }
+  .good:hover { background: var(--green); border-color: var(--green); color: #071024; }
+  .card { background: var(--panel); border: 1px solid #1e3a8a55; border-radius: var(--radius); padding: 12px; box-shadow: var(--shadow); }
+  .tabs { display: flex; gap: 4px; flex-wrap: nowrap; margin: 4px 0 8px 0; position: relative; z-index: 5; }
+  .tab { padding: 4px 8px; border-radius: 8px; border: 2px solid var(--blue-2); background: transparent; color: #cfe1ff; cursor: pointer; font-weight: 900; box-shadow: 0 2px 0 0 rgba(59,130,246,.25) inset; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab:hover { background: rgba(59,130,246,.1); }
+  .tab.active { background: var(--blue-2); color: #071024; box-shadow: none; }
+  .tab.locked { opacity: .55; cursor: not-allowed; border-style: dashed; }
+  .toolbar { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); font-weight: 800; font-size: 12px; }
+  .admin { background: rgba(59,130,246,.12); border-color: rgba(59,130,246,.4); color: #bfdbfe; }
+  .user { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.4); color: #bbf7d0; }
+  .grid { display: grid; gap: 12px; }
+  .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  label { display: block; color: #cfe2ff; font-size: 12px; margin-bottom: 4px; font-weight: 800; }
+  [data-theme="light"] label { color: var(--black-ink); }
+  input[type=text], input[type=password], input[type=file], select, textarea { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid #24457a; background: #0b1636; color: #e8f2ff; outline: none; min-height: 36px; }
+  [data-theme="light"] input, [data-theme="light"] select, [data-theme="light"] textarea { background: #f1f5f9; color: var(--black-ink); border-color: #d1d5db; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .drop { border: 2px dashed #60a5fa; border-radius: 14px; padding: 16px; text-align: center; background: var(--card); transition: .15s; }
+  .drop.drag { background: #0e2243; }
+  [data-theme="light"] .drop { background: #f1f5f9; }
+  [data-theme="light"] .drop.drag { background: #e5e7eb; }
+  .progress { height: 12px; background: #071024; border: 1px solid #234372; border-radius: 999px; overflow: hidden; }
+  [data-theme="light"] .progress { background: #e5e7eb; border-color: #d1d5db; }
+  .bar { height: 100%; width: 0; background: linear-gradient(90deg, #f59e0b, #10b981); transition: width 0.3s ease; }
+  .pill { display: inline-flex; gap: 8px; align-items: center; padding: 4px 10px; border-radius: 999px; border: 1px solid #234372; }
+  [data-theme="light"] .pill { border-color: #d1d5db; }
+  .pill.warn { background: rgba(245,158,11,.12); color: #fbbf24; }
+  .pill.ok { background: rgba(16,185,129,.12); color: #10b981; }
+  .pill.fail { background: rgba(239,68,68,.12); color: #ef4444; }
+  .list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 400px; overflow-y: auto; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 8px; border: 1px solid #1e3a8a55; border-radius: 10px; background: #0a132b; font-size: 12px; }
+  [data-theme="light"] .item { background: #f1f5f9; border-color: #d1d5db; }
+  .iframeWrap { border: 1px solid #1e3a8a55; border-radius: 12px; overflow: hidden; background: #050a19; }
+  [data-theme="light"] .iframeWrap { border-color: #d1d5db; background: #ffffff; }
+  iframe { display: block; width: 100%; height: 560px; border: 0; background: white; }
+  .tiny { font-size: 12px; }
+  .right { margin-left: auto; }
+  .note { background: #0e2a15; border: 1px solid #2f6a54; color: #d1fae5; padding: 10px; border-radius: 12px; }
+  [data-theme="light"] .note { background: #ecfdf5; border-color: #6ee7b7; color: #064e3b; }
+  .err { background: #2b0b0b; border: 1px solid #5b2b2b; color: #fecaca; padding: 10px; border-radius: 10px; margin: 10px 0; display: none; }
+  [data-theme="light"] .err { background: #fef2f2; border-color: #f87171; color: #991b1b; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 9999; }
+  .modal .box { max-width: 520px; width: 100%; background: var(--card); border: 1px solid #1e3a8a55; border-radius: 16px; padding: 14px; box-shadow: var(--shadow); }
+  [data-theme="light"] .modal .box { border-color: #d1d5db; background: #ffffff; }
+  .modal .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .side { position: fixed; top: 0; right: -420px; width: 420px; height: 100%; background: var(--panel); border-left: 1px solid #1e3a8a55; box-shadow: var(--shadow); transition: right .2s ease; z-index: 9000; padding: 12px; overflow: auto; }
+  [data-theme="light"] .side { background: #f1f5f9; border-color: #d1d5db; }
+  .side.open { right: 0; }
+  .side h3 { margin: 6px 0 8px 0; }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 8px; align-items: center; }
+  .sep { height: 1px; background: #1e3a8a55; margin: 10px 0; }
+  [data-theme="light"] .sep { background: #d1d5db; }
+  .tinybtn { padding: 4px 8px; border-radius: 8px; border: 1px solid #1e3a8a55; background: #0b1636; color: #eaf2ff; cursor: pointer; }
+  [data-theme="light"] .tinybtn { background: #f1f5f9; border-color: #d1d5db; color: var(--black-ink); }
+  .pillpage { display: inline-flex; gap: 6px; padding: 3px 8px; border-radius: 999px; border: 1px solid #1e3a8a55; background: #0b1636; }
+  [data-theme="light"] .pillpage { border-color: #d1d5db; background: #f1f5f9; }
+  .chapter { margin-bottom: 16px; }
+  .chapter h4 { margin: 0 0 4px 0; font-size: 14px; font-weight: 800; }
+  .previewModal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10000; }
+  .previewBox { max-width: 80%; max-height: 80vh; background: var(--card); border: 1px solid #1e3a8a55; border-radius: 16px; padding: 14px; box-shadow: var(--shadow); overflow: auto; position: relative; }
+  .previewBox iframe, .previewBox video, .previewBox img { width: 100%; height: auto; max-height: 70vh; }
+  .previewBox .close { position: absolute; top: 10px; right: 10px; cursor: pointer; color: var(--ink); font-size: 20px; }
+  .previewBox .loading { text-align: center; padding: 20px; color: var(--muted); }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+  <header>
+    <div>
+      <h1>IADS — International Airport Designer Suite <span id="verTag" class="sub">Version V01</span> <span class="sub">• v1.0a</span></h1>
+    </div>
+    <div class="toolbar">
+      <span id="modeBadge" class="badge admin">Mode: <b id="modeText">Admin</b></span>
+      <button class="btn" id="btnThemeToggle">Toggle Theme</button>
+      <button class="btn" id="btnSignIn" style="display: none;">Sign in</button>
+      <button class="btn" id="btnSignOut" style="display: inline-block;">Sign out</button>
+      <button class="btn" id="btnAdminPanel" style="display: inline-block;">Admin Panel</button>
+      <button class="btn" id="btnBackup">Backup (Export)</button>
+      <button class="btn" id="btnRestore">Restore (Import)</button>
+      <input type="file" id="restoreFile" accept=".json" style="display:none">
+    </div>
+  </header>
+
+  <div id="dbError" class="err">IndexedDB failed to initialize. If this is a private/incognito tab with storage blocked, switch to a normal tab or allow site data. Storing modules and library will not work until storage is available.</div>
+
+  <div class="tabs" id="tabs"><button class="tab">General Data</button><button class="tab">Geotechnical</button><button class="tab">Platform Improvement</button><button class="tab">Structures & Pavements</button><button class="tab">Drainage Suite</button><button class="tab active">Library</button></div>
+
+  <div id="pageHost" class="grid">
+    <div class="card" id="leftPanel" style="display: none;">
+      <h3 id="pageTitle">Library</h3>
+      <div id="pageInfo" class="sub">Admin-only: drop HTML module(s) or click to select.</div>
+      <div id="dropHost" class="drop">
+        <b>Drag &amp; drop HTML file(s) here</b><br>
+        <span class="muted tiny">or click to pick file(s) (.html)</span>
+        <input id="htmlPicker" type="file" accept=".html,text/html" multiple style="display:none">
+        <div id="progressWrap" style="margin-top:10px;display:none">
+          <div class="progress"><div class="bar" id="bar"></div></div>
+          <div class="row tiny" style="margin-top:6px">
+            <span id="progText" class="pill warn">Waiting…</span>
+            <span class="right muted">Amber while loading → green when complete.</span>
+          </div>
+        </div>
+      </div>
+      <div class="row" id="adminActions" style="margin-top:10px">
+        <button class="btn good" id="btnReplace">Replace Module</button>
+        <button class="btn danger" id="btnRemove">Remove Module</button>
+      </div>
+      <div class="note" id="pageHints" style="margin-top:10px">
+        <b>Tips</b>: Upload one HTML per page or multiple to assign to pages. Valid HTML only. Stored locally via IndexedDB.
+      </div>
+    </div>
+
+    <div class="card iframeWrap" id="viewerCard" style="display: block;">
+      <iframe id="viewer" sandbox="allow-scripts allow-forms allow-same-origin" srcdoc=""></iframe>
+      <div class="row tiny" style="margin-top:6px">
+        <span id="moduleStatus" class="pill warn">Library page — use list below.</span>
+        <span class="right muted" id="updatedMeta"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="libraryPanel" class="card" style="margin-top: 12px; display: block;">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <input type="file" id="libPicker" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.mp4,.dwg,application/pdf,image/png,image/jpeg,video/mp4" style="display:none">
+        <button class="btn" id="btnLibPick" style="display: inline-block;">Pick Files</button>
+        <button class="btn danger" id="btnClearLib" style="display: inline-block;">Clear Library</button>
+      </div>
+    </div>
+    <div class="drop" id="libDrop" style="margin: 8px 0px; display: block;">
+      <b>Drag &amp; drop files here</b> (PDF, PNG/JPG, MP4, DWG).<br>
+      <span class="tiny muted">Library: Supports batch uploads; large PDFs (&gt;10MB) are chunked. Amber while loading → green when complete.</span>
+    </div>
+    <div id="batchProgress" class="row" style="margin: 8px 0; display: none;">
+      <span id="batchStatus" class="pill warn">Processing 0/0 files</span>
+      <div class="progress" style="width: 200px;"><div class="bar" id="batchBar"></div></div>
+    </div>
+    <div class="row" style="margin-bottom: 8px;">
+      <input type="text" id="newChapterInput" placeholder="New chapter name">
+      <button class="btn good" id="btnAddChapter">Add Chapter</button>
+    </div>
+    <div id="chapterList"></div>
+  </div>
+</div>
+
+<div class="previewModal" id="previewModal" role="dialog" aria-modal="true" style="display: none;">
+  <div class="previewBox">
+    <span class="close" id="btnClosePreview">×</span>
+    <div id="previewContent" class="loading">Loading...</div>
+  </div>
+</div>
+
+<div class="modal" id="confirmModal" role="dialog" aria-modal="true" style="display: none;">
+  <div class="box">
+    <h3 id="confirmTitle">Confirm</h3>
+    <div id="confirmBody">Do you confirm to upload <b id="fileName"></b> for page <select id="pageSelect"></select>?</div>
+    <div class="actions">
+      <button class="btn" id="btnNo">No</button>
+      <button class="btn good" id="btnYes">Yes</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="uploadModal" role="dialog" aria-modal="true" style="display: none;">
+  <div class="box">
+    <h3>Upload Files</h3>
+    <div id="uploadList"></div>
+    <div>
+      <label>Assign to Chapter</label>
+      <select id="chapterSelect"></select>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnCancelUpload">Cancel</button>
+      <button class="btn good" id="btnConfirmUpload">Upload</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="loginModal" role="dialog" aria-modal="true" style="display: none;">
+  <div class="box">
+    <h3>Sign in</h3>
+    <div class="grid" style="grid-template-columns:1fr 2fr; gap:10px">
+      <div>
+        <label>Role</label>
+        <select id="loginRole">
+          <option value="user">User</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <div>
+        <label>Password</label>
+        <input type="password" id="loginPass" placeholder="Enter password">
+      </div>
+    </div>
+    <div class="actions" style="margin-top:10px">
+      <button class="btn" id="btnCancelLogin">Cancel</button>
+      <button class="btn good" id="btnDoLogin">Sign in</button>
+    </div>
+  </div>
+</div>
+
+<aside class="side" id="adminSide">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h3>Admin Panel</h3>
+    <button class="tinybtn" id="btnCloseSide">Close</button>
+  </div>
+  <div class="sep"></div>
+  <div class="kv">
+    <div>Current Page</div>
+    <div><span id="adminPage" class="pillpage">Library</span></div>
+    <div>Lock page (read-only)</div>
+    <div><input type="checkbox" id="lockPage"></div>
+    <div>Per-page Admin Password</div>
+    <div><input type="password" id="pgAdminPass" placeholder="Leave blank to use Global"></div>
+    <div>Per-page User Password</div>
+    <div><input type="password" id="pgUserPass" placeholder="Leave blank to use Global"></div>
+    <div>Apply Page Settings</div>
+    <div><button class="tinybtn" id="btnApplyPage">Apply</button></div>
+  </div>
+  <div class="sep"></div>
+  <h3>Global Settings</h3>
+  <div class="kv">
+    <div>Global Admin Password</div>
+    <div><input type="password" id="globAdminPass" placeholder="•••••"></div>
+    <div>Global User Password</div>
+    <div><input type="password" id="globUserPass" placeholder="•••••"></div>
+    <div></div><div><button class="tinybtn" id="btnApplyGlobal">Save Global Passwords</button></div>
+  </div>
+  <div class="sep"></div>
+  <h3>Branding</h3>
+  <div class="kv">
+    <div>Version tag (e.g., V01)</div>
+    <div>
+      <input type="text" id="verInput" placeholder="V01">
+      <button class="tinybtn" id="btnSaveVer">Save Version</button>
+    </div>
+  </div>
+</aside>
+
+<script>
+const DEFAULTS = {
+  globalAdminPass: "Papou",
+  globalUserPass: "NMIA",
+  versionTag: "V01",
+  pages: [
+    {id:1, title:"General Data"},
+    {id:2, title:"Geotechnical"},
+    {id:3, title:"Platform Improvement"},
+    {id:4, title:"Structures & Pavements"},
+    {id:5, title:"Drainage Suite"},
+    {id:6, title:"Library"}
+  ],
+  chapters: ['Regulation', 'Hydro Studies', 'Geotec']
+};
+
+const S = {
+  db: null, dbOK: false,
+  role: null,
+  page: 6,
+  creds: { globalAdmin: DEFAULTS.globalAdminPass, globalUser: DEFAULTS.globalUserPass, perPage: {} },
+  locks: {},
+  meta: { versionTag: DEFAULTS.versionTag, theme: "dark" },
+  queue: [], queueActive: false,
+  batch: { total: 0, processed: 0, totalSize: 0, processedSize: 0 },
+  chapters: DEFAULTS.chapters
+};
+
+// IndexedDB helpers
+function openDB() {
+  return new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open("IADS_DB", 12);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains("pages")) db.createObjectStore("pages", {keyPath: "id"});
+        if (!db.objectStoreNames.contains("creds")) db.createObjectStore("creds", {keyPath: "key"});
+        if (!db.objectStoreNames.contains("locks")) db.createObjectStore("locks", {keyPath: "id"});
+        if (!db.objectStoreNames.contains("library")) db.createObjectStore("library", {keyPath: "id"});
+        if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", {keyPath: "key"});
+        if (!db.objectStoreNames.contains("chapters")) db.createObjectStore("chapters", {keyPath: "id"});
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
+    } catch (err) { reject(err); }
+  });
+}
+function tx(stores, mode = "readonly") { return S.db.transaction(stores, mode); }
+function putStore(store, value) {
+  return new Promise((resolve, reject) => {
+    try {
+      const r = tx([store], "readwrite").objectStore(store).put(value);
+      r.onsuccess = () => resolve(true);
+      r.onerror = () => reject(r.error);
+    } catch (err) { reject(err); }
+  });
+}
+function getStore(store, key) {
+  return new Promise((resolve, reject) => {
+    try {
+      const r = tx([store], "readonly").objectStore(store).get(key);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    } catch (err) { reject(err); }
+  });
+}
+function getAll(store) {
+  return new Promise((resolve, reject) => {
+    try {
+      const r = tx([store], "readonly").objectStore(store).getAll();
+      r.onsuccess = () => resolve(r.result || []);
+      r.onerror = () => reject(r.error);
+    } catch (err) { reject(err); }
+  });
+}
+function delStore(store, key) {
+  return new Promise((resolve, reject) => {
+    try {
+      const r = tx([store], "readwrite").objectStore(store).delete(key);
+      r.onsuccess = () => resolve(true);
+      r.onerror = () => reject(r.error);
+    } catch (err) { reject(err); }
+  });
+}
+function clearStore(name) {
+  return new Promise((resolve, reject) => {
+    try {
+      const r = tx([name], "readwrite").objectStore(name).clear();
+      r.onsuccess = () => resolve(true);
+      r.onerror = () => reject(r.error);
+    } catch (err) { reject(err); }
+  });
+}
+
+// UI helpers
+const $ = (s) => document.querySelector(s);
+function el(tag, attrs = {}, kids = []) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k === "html") n.innerHTML = v;
+    else n.setAttribute(k, v);
+  }
+  kids.forEach(k => n.appendChild(k));
+  return n;
+}
+
+const isAdmin = () => S.role === "admin";
+const isSignedIn = () => S.role === "admin" || S.role === "user";
+
+function applyHeaderState() {
+  console.log("Applying header state, role:", S.role); // Debug
+  $("#modeText").textContent = isSignedIn() ? (isAdmin() ? "Admin" : "User") : "Guest";
+  $("#modeBadge").className = "badge " + (isAdmin() ? "admin" : "user");
+  $("#btnAdminPanel").style.display = isAdmin() ? "inline-block" : "none";
+  $("#btnSignOut").style.display = isSignedIn() ? "inline-block" : "none";
+  $("#btnSignIn").style.display = isSignedIn() ? "none" : "inline-block";
+}
+
+function layoutForModeAndPage() {
+  applyHeaderState();
+  const grid = $("#pageHost");
+  const left = $("#leftPanel");
+  const viewer = $("#viewerCard");
+  const isLib = (S.page === 6);
+
+  if (isLib) {
+    left.style.display = "none";
+    grid.classList.remove("cols-2");
+    viewer.style.display = "none";
+    $("#libraryPanel").style.display = "block";
+    const adminControls = isAdmin();
+    $("#btnLibPick").style.display = adminControls ? "inline-block" : "none";
+    $("#btnClearLib").style.display = adminControls ? "inline-block" : "none";
+    $("#libDrop").style.display = adminControls ? "block" : "none";
+    $("#newChapterInput").style.display = adminControls ? "inline-block" : "none";
+    $("#btnAddChapter").style.display = adminControls ? "inline-block" : "none";
+  } else {
+    $("#libraryPanel").style.display = "none";
+    if (isAdmin() && !S.locks[S.page]) {
+      left.style.display = "block";
+      grid.classList.add("cols-2");
+    } else {
+      left.style.display = "none";
+      grid.classList.remove("cols-2");
+    }
+    viewer.style.display = "block";
+  }
+}
+
+function updateTabs() {
+  const tabs = $("#tabs"); tabs.innerHTML = "";
+  DEFAULTS.pages.forEach(p => {
+    const t = el("button", {class: "tab" + (p.id === S.page ? " active" : ""), text: p.title});
+    if (S.locks[p.id]) t.classList.add("locked");
+    t.addEventListener("click", () => { S.page = p.id; renderPage(); });
+    tabs.appendChild(t);
+  });
+}
+
+function updateAdminPageLabel() {
+  $("#adminPage").textContent = `${S.page} — ${DEFAULTS.pages[Math.max(0, S.page-1)].title}`;
+}
+
+function setProgress(pct) {
+  $("#progressWrap").style.display = "block";
+  $("#bar").style.width = pct + "%";
+  const pill = $("#progText");
+  if (pct < 100) { pill.className = "pill warn"; pill.innerHTML = `Loading… <b>${Math.round(pct)}%</b>`; }
+  else { pill.className = "pill ok"; pill.innerHTML = "Completed"; }
+}
+
+function updateBatchProgress() {
+  const { total, processed, totalSize, processedSize } = S.batch;
+  $("#batchProgress").style.display = total > 0 ? "flex" : "none";
+  $("#batchStatus").textContent = `Processing ${processed}/${total} files`;
+  $("#batchBar").style.width = totalSize > 0 ? (processedSize / totalSize * 100) + "%" : "0%";
+  $("#batchStatus").className = processed < total ? "pill warn" : "pill ok";
+}
+
+// Theme toggle
+async function toggleTheme() {
+  console.log("Toggling theme, current:", S.meta.theme); // Debug
+  S.meta.theme = S.meta.theme === "dark" ? "light" : "dark";
+  document.body.setAttribute("data-theme", S.meta.theme);
+  await putStore("meta", {key: "theme", value: S.meta.theme}).then(() => console.log("Theme saved")).catch(err => console.error("Theme save error:", err));
+}
+
+// Creds, Locks, Meta
+async function loadCreds() {
+  try {
+    console.log("Loading credentials"); // Debug
+    const rec = await getStore("creds", "global");
+    if (rec) { S.creds.globalAdmin = rec.admin || DEFAULTS.globalAdminPass; S.creds.globalUser = rec.user || DEFAULTS.globalUserPass; }
+    const per = await getStore("creds", "perPage"); if (per && per.map) S.creds.perPage = per.map;
+    const locks = await getAll("locks"); S.locks = {}; locks.forEach(r => S.locks[r.id] = !!r.locked);
+    console.log("Credentials loaded, globalAdmin:", S.creds.globalAdmin);
+  } catch (e) { console.warn("loadCreds error:", e); }
+}
+async function saveGlobalCreds() { 
+  console.log("Saving global credentials"); // Debug
+  await putStore("creds", {key: "global", admin: S.creds.globalAdmin, user: S.creds.globalUser}).then(() => console.log("Global creds saved")).catch(err => console.error("Save global creds error:", err)); 
+}
+async function savePerPageCreds() { 
+  console.log("Saving per-page credentials"); // Debug
+  await putStore("creds", {key: "perPage", map: S.creds.perPage}).then(() => console.log("Per-page creds saved")).catch(err => console.error("Save per-page creds error:", err)); 
+}
+function pagePasswords(id) { const p = S.creds.perPage[id] || {}; return {admin: p.admin || S.creds.globalAdmin, user: p.user || S.creds.globalUser}; }
+async function setLock(pageId, locked) { 
+  console.log("Setting lock for page", pageId, "to", locked); // Debug
+  S.locks[pageId] = !!locked; 
+  await putStore("locks", {id: pageId, locked: !!locked}).then(() => console.log("Lock saved")).catch(err => console.error("Set lock error:", err)); 
+}
+
+async function loadMeta() {
+  try {
+    console.log("Loading meta"); // Debug
+    const rec = await getStore("meta", "versionTag");
+    if (rec && rec.value) { S.meta.versionTag = rec.value; }
+    $("#verTag").textContent = "Version " + S.meta.versionTag;
+    $("#verInput").value = S.meta.versionTag;
+    const themeRec = await getStore("meta", "theme");
+    if (themeRec && themeRec.value) {
+      S.meta.theme = themeRec.value;
+      document.body.setAttribute("data-theme", S.meta.theme);
+    }
+    console.log("Meta loaded, version:", S.meta.versionTag, "theme:", S.meta.theme);
+  } catch (e) { console.warn("loadMeta error:", e); }
+}
+async function saveMeta() {
+  console.log("Saving meta"); // Debug
+  await putStore("meta", {key: "versionTag", value: S.meta.versionTag}).then(() => console.log("Meta saved")).catch(err => console.error("Save meta error:", err));
+  $("#verTag").textContent = "Version " + S.meta.versionTag;
+}
+
+// Chapters
+async function loadChapters() {
+  try {
+    console.log("Loading chapters"); // Debug
+    const all = await getAll("chapters");
+    S.chapters = all.map(c => c.name);
+  } catch (e) { console.warn("loadChapters error:", e); }
+  if (!S.chapters.length) {
+    S.chapters = DEFAULTS.chapters;
+    await saveChapters();
+  }
+  console.log("Chapters loaded:", S.chapters);
+}
+async function saveChapters() {
+  console.log("Saving chapters"); // Debug
+  for (let i = 0; i < S.chapters.length; i++) {
+    await putStore("chapters", {id: i, name: S.chapters[i]}).then(() => console.log("Chapter", i, "saved")).catch(err => console.error("Save chapter error:", err));
+  }
+}
+async function addChapter(name) {
+  console.log("Adding chapter:", name); // Debug
+  if (name && !S.chapters.includes(name)) {
+    S.chapters.push(name);
+    await saveChapters();
+    await rebuildLibraryList();
+  }
+}
+
+// Pages
+async function loadPageRec(id) { return await getStore("pages", id); }
+async function savePageRec(id, data) { 
+  console.log("Saving page rec for id:", id, "data:", data); // Debug
+  await putStore("pages", {id, ...data}).then(() => console.log("Page rec saved")).catch(err => console.error("Save page rec error:", err)); 
+}
+async function removePageRec(id) { 
+  console.log("Removing page rec for id:", id); // Debug
+  await delStore("pages", id).then(() => console.log("Page rec removed")).catch(err => console.error("Remove page rec error:", err)); 
+}
+
+async function renderPage() {
+  try {
+    console.log("Rendering page, current page:", S.page); // Debug
+    updateTabs(); updateAdminPageLabel();
+    $("#pageTitle").textContent = DEFAULTS.pages[Math.max(0, S.page-1)].title;
+    $("#pageInfo").textContent = "Admin-only: drop HTML module(s) or click to select.";
+    const viewer = $("#viewer"); const status = $("#moduleStatus"); const meta = $("#updatedMeta");
+
+    if (S.page === 6) {
+      status.className = "pill warn"; status.textContent = "Library page — use list below."; meta.textContent = "";
+      await rebuildLibraryList();
+    } else {
+      const rec = await loadPageRec(S.page);
+      if (rec && rec.html) {
+        viewer.srcdoc = rec.html;
+        status.className = "pill ok";
+        status.textContent = rec.name ? `Module loaded: ${rec.name}` : "Module loaded";
+        meta.textContent = rec.updatedAt ? `Updated: ${new Date(rec.updatedAt).toLocaleString()}` : "";
+      } else {
+        const msg = isAdmin() ? "No module yet. Drop an HTML on the left." : "Module not available for this page yet.";
+        viewer.srcdoc = `<!doctype html><html><body style='font:14px/1.4 system-ui;color:#111;padding:12px'>${msg}</body></html>`;
+        status.className = "pill warn"; status.textContent = isAdmin() ? "No module loaded yet." : "View-only";
+        meta.textContent = "";
+      }
+    }
+    layoutForModeAndPage();
+    console.log("Page rendered, viewer srcdoc:", viewer.srcdoc.substring(0, 50)); // Log first 50 chars
+  } catch (err) {
+    console.error("renderPage error:", err);
+  }
+}
+
+// Confirm queue
+function enqueue(file, kind, pageId = S.page) {
+  console.log("Enqueuing file:", file.name, "kind:", kind, "pageId:", pageId); // Debug
+  S.queue.push({file, kind, pageId});
+  if (!S.queueActive) processQueue();
+}
+async function processQueue() {
+  console.log("Processing queue, length:", S.queue.length); // Debug
+  if (!S.queue.length) { 
+    S.queueActive = false; 
+    S.batch.total = 0; S.batch.processed = 0; S.batch.totalSize = 0; S.batch.processedSize = 0; 
+    updateBatchProgress(); 
+    return; 
+  }
+  S.queueActive = true;
+  const {file, kind, pageId} = S.queue[0];
+  if (kind === "library") {
+    $("#uploadModal").style.display = "flex";
+    $("#uploadList").innerHTML = `<div>${file.name}</div>`;
+    const select = $("#chapterSelect"); select.innerHTML = "";
+    S.chapters.forEach(ch => select.appendChild(el("option", {value: ch, text: ch})));
+    $("#btnConfirmUpload").onclick = async () => {
+      $("#uploadModal").style.display = "none";
+      await handleConfirmedFile(file, kind, pageId, select.value);
+      S.batch.processed++;
+      S.batch.processedSize += file.size;
+      updateBatchProgress();
+      S.queue.shift();
+      await processQueue();
+    };
+    $("#btnCancelUpload").onclick = () => { $("#uploadModal").style.display = "none"; S.queue.shift(); processQueue(); };
+  } else {
+    $("#fileName").textContent = file.name;
+    const select = $("#pageSelect"); select.innerHTML = "";
+    DEFAULTS.pages.filter(p => p.id !== 6).forEach(p => {
+      select.appendChild(el("option", {value: p.id, text: p.title, selected: p.id === pageId}));
+    });
+    $("#confirmModal").style.display = "flex";
+    $("#btnYes").onclick = async () => {
+      $("#confirmModal").style.display = "none";
+      await handleConfirmedFile(file, kind, parseInt(select.value));
+      S.queue.shift();
+      await processQueue();
+    };
+    $("#btnNo").onclick = () => { $("#confirmModal").style.display = "none"; S.queue.shift(); processQueue(); };
+  }
+}
+
+// File helpers
+function isHTML(f) { return /text\/html/.test(f.type) || /\.html?$/i.test(f.name || ""); }
+function validateHTML(html) {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, "text/html");
+    return !doc.querySelector("parsererror");
+  } catch (e) {
+    return false;
+  }
+}
+async function handleConfirmedFile(file, kind, pageId, chapter) {
+  console.log("Handling file:", file.name, "kind:", kind, "pageId:", pageId, "chapter:", chapter); // Debug
+  if (kind === "module") {
+    if (!isHTML(file)) { alert("Please provide an .html module."); return; }
+    const reader = new FileReader();
+    let lastPct = 0;
+    reader.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = (e.loaded / e.total) * 100;
+        smoothProgress(pct, lastPct, (newPct) => setProgress(newPct));
+        lastPct = pct;
+      }
+    };
+    reader.onloadstart = () => setProgress(1);
+    reader.onload = async (e) => {
+      const html = e.target.result;
+      if (!validateHTML(html)) { alert("Invalid HTML file."); return; }
+      setProgress(100);
+      await savePageRec(pageId, {html, updatedAt: Date.now(), name: file.name});
+      setTimeout(() => { $("#progressWrap").style.display = "none"; }, 1000);
+      if (pageId === S.page) await renderPage();
+      console.log("Module saved for page:", pageId);
+    };
+    reader.onerror = () => alert("Failed to read file: " + (reader.error?.message || "Unknown"));
+    reader.readAsText(file);
+  } else if (kind === "library") {
+    const type = libType(file);
+    const id = crypto.randomUUID();
+    const row = el("div", {class: "item"});
+    const left = el("div", {html: `<b>${file.name}</b> <span class="muted">(${type})</span>`});
+    const prog = el("div", {class: "progress", style: "width:100px"});
+    const bar = el("div", {class: "bar"});
+    prog.appendChild(bar);
+    const right = el("div", {class: "row"});
+    row.append(left, prog);
+    try {
+      const chunkSize = 1024 * 1024; // 1MB chunks
+      const chunks = Math.ceil(file.size / chunkSize);
+      const buffers = [];
+      let loaded = 0;
+      let lastPct = 0;
+
+      for (let i = 0; i < chunks; i++) {
+        const start = i * chunkSize;
+        const end = Math.min(start + chunkSize, file.size);
+        const slice = file.slice(start, end);
+        const buffer = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsArrayBuffer(slice);
+        });
+        buffers.push(buffer);
+        loaded += (end - start);
+        const pct = (loaded / file.size) * 100;
+        smoothProgress(pct, lastPct, (newPct) => { bar.style.width = newPct + "%"; });
+        lastPct = pct;
+      }
+
+      const blob = new Blob(buffers, {type: file.type || "application/octet-stream"});
+      await putStore("library", {id, name: file.name, type, blob, ts: Date.now(), chapter: chapter || S.chapters[0]});
+      bar.style.width = "100%";
+      setTimeout(async () => {
+        row.removeChild(prog);
+        const btnPrev = el("button", {class: "btn tinybtn", text: "Preview"});
+        const btnDL = el("button", {class: "btn tinybtn", text: "Download"});
+        const btnDel = el("button", {class: "btn tinybtn danger", text: "Delete"});
+        btnPrev.addEventListener("click", async () => {
+          const content = $("#previewContent"); content.innerHTML = "<div class='loading'>Loading...</div>";
+          $("#previewModal").style.display = "flex";
+          const url = URL.createObjectURL(blob);
+          setTimeout(() => {
+            content.innerHTML = "";
+            if (type === "image") { content.appendChild(el("img", {src: url})); }
+            else if (type === "video") { content.appendChild(el("video", {src: url, controls: true})); }
+            else if (type === "pdf") { content.appendChild(el("iframe", {src: url})); }
+            else { content.innerHTML = "<div class='loading'>Preview not supported. Use Download.</div>"; }
+          }, 500);
+        });
+        btnDL.addEventListener("click", async () => {
+          const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+        });
+        btnDel.addEventListener("click", async () => {
+          if (!isAdmin()) { alert("Only Admin can delete."); return; }
+          if (confirm(`Delete ${file.name}?`)) { await delStore("library", id); await rebuildLibraryList(); }
+        });
+        right.append(btnPrev, btnDL); if (isAdmin()) right.append(btnDel);
+        row.appendChild(right);
+        await rebuildLibraryList(); // Ensure list updates after adding
+        console.log("Library file saved:", file.name);
+      }, 1000);
+    } catch (err) { 
+      row.removeChild(prog);
+      right.appendChild(el("span", {class: "pill fail", text: "Failed"}));
+      row.appendChild(right);
+      await rebuildLibraryList(); // Rebuild on error
+      console.error("Library file save error:", err);
+      alert("Failed to store file: " + err.message); 
+    }
+  }
+}
+
+function smoothProgress(targetPct, lastPct, updateFn) {
+  let currentPct = lastPct;
+  const step = (targetPct - lastPct) / 10;
+  function animate() {
+    currentPct += step;
+    if (step > 0 ? currentPct >= targetPct : currentPct <= targetPct) {
+      updateFn(targetPct);
+      return;
+    }
+    updateFn(currentPct);
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+}
+
+function libType(f) {
+  const n = (f.name || "").toLowerCase();
+  if (n.endsWith(".pdf")) return "pdf";
+  if (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")) return "image";
+  if (n.endsWith(".mp4")) return "video";
+  if (n.endsWith(".dwg")) return "dwg";
+  return "other";
+}
+
+async function rebuildLibraryList() {
+  console.log("Rebuilding library list"); // Debug
+  const chapterList = $("#chapterList"); chapterList.innerHTML = "";
+  let all = []; 
+  try { all = await getAll("library"); } catch (e) { 
+    $("#dbError").style.display = "block"; 
+    console.error("getAll library error:", e); 
+    return; 
+  }
+  if (!all.length) { chapterList.appendChild(el("div", {class: "muted", text: "(Library is empty)"})); return; }
+  all.sort((a, b) => b.ts - a.ts);
+  S.chapters.forEach(chapter => {
+    const chapterFiles = all.filter(it => it.chapter === chapter);
+    if (chapterFiles.length) {
+      const ch = el("div", {class: "chapter"});
+      ch.appendChild(el("h4", {text: chapter}));
+      const list = el("div", {class: "list"});
+      chapterFiles.forEach(it => {
+        const row = el("div", {class: "item"});
+        const left = el("div", {html: `<b>${it.name}</b> <span class="muted">(${it.type})</span>`});
+        const right = el("div", {class: "row"});
+        const btnPrev = el("button", {class: "btn tinybtn", text: "Preview"});
+        const btnDL = el("button", {class: "btn tinybtn", text: "Download"});
+        const btnDel = el("button", {class: "btn tinybtn danger", text: "Delete"});
+
+        btnPrev.addEventListener("click", async () => {
+          const content = $("#previewContent"); content.innerHTML = "<div class='loading'>Loading...</div>";
+          $("#previewModal").style.display = "flex";
+          const url = URL.createObjectURL(it.blob);
+          setTimeout(() => {
+            content.innerHTML = "";
+            if (it.type === "image") { content.appendChild(el("img", {src: url})); }
+            else if (it.type === "video") { content.appendChild(el("video", {src: url, controls: true})); }
+            else if (it.type === "pdf") { content.appendChild(el("iframe", {src: url})); }
+            else { content.innerHTML = "<div class='loading'>Preview not supported. Use Download.</div>"; }
+          }, 500);
+        });
+        btnDL.addEventListener("click", async () => {
+          const url = URL.createObjectURL(it.blob); const a = document.createElement("a"); a.href = url; a.download = it.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+        });
+        btnDel.addEventListener("click", async () => {
+          if (!isAdmin()) { alert("Only Admin can delete."); return; }
+          if (confirm(`Delete ${it.name}?`)) { await delStore("library", it.id); await rebuildLibraryList(); }
+        });
+
+        right.append(btnPrev, btnDL); if (isAdmin()) right.append(btnDel);
+        row.append(left, right); list.appendChild(row);
+      });
+      ch.appendChild(list);
+      chapterList.appendChild(ch);
+    }
+  });
+  console.log("Library list rebuilt, items:", all.length);
+}
+
+// Backup / Restore
+async function doBackup() {
+  console.log("Starting backup"); // Debug
+  try {
+    const pages = await getAll("pages");
+    const creds = {globalAdmin: S.creds.globalAdmin, globalUser: S.creds.globalUser, perPage: S.creds.perPage};
+    const locks = await getAll("locks");
+    const lib = await getAll("library");
+    const chapters = await getAll("chapters");
+    const libSer = [];
+    for (const it of lib) {
+      const b64 = await blobToBase64(it.blob);
+      libSer.push({id: it.id, name: it.name, type: it.type, ts: it.ts, b64, chapter: it.chapter});
+    }
+    const out = {meta: {app: "IADS", ver: "1.0a", ts: Date.now(), versionTag: S.meta.versionTag, theme: S.meta.theme}, pages, creds, locks, library: libSer, chapters};
+    const blob = new Blob([JSON.stringify(out)], {type: "application/json"});
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = "IADS_backup.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    console.log("Backup completed");
+  } catch (err) { console.error("Backup error:", err); alert("Backup failed: " + err.message); }
+}
+
+async function doRestore(file) {
+  console.log("Starting restore with file:", file.name); // Debug
+  try {
+    const data = JSON.parse(await file.text());
+    if (!(data && data.meta && data.meta.app === "IADS")) throw new Error("Not an IADS backup");
+    await clearStore("pages"); await clearStore("creds"); await clearStore("locks"); await clearStore("library"); await clearStore("meta"); await clearStore("chapters");
+    S.creds.globalAdmin = data.creds.globalAdmin || DEFAULTS.globalAdminPass;
+    S.creds.globalUser = data.creds.globalUser || DEFAULTS.globalUserPass;
+    S.creds.perPage = data.creds.perPage || {};
+    S.meta.versionTag = data.meta.versionTag || DEFAULTS.versionTag;
+    S.meta.theme = data.meta.theme || "dark";
+    document.body.setAttribute("data-theme", S.meta.theme);
+    await saveGlobalCreds(); await savePerPageCreds(); await saveMeta();
+    for (const l of (data.locks || [])) await putStore("locks", l);
+    for (const p of (data.pages || [])) await putStore("pages", p);
+    for (const it of (data.library || [])) {
+      const bin = Uint8Array.from(atob(it.b64), c => c.charCodeAt(0));
+      const blob = new Blob([bin], {type: typeFromTag(it.type)});
+      await putStore("library", {id: it.id, name: it.name, type: it.type, ts: it.ts, blob, chapter: it.chapter || S.chapters[0]});
+    }
+    for (const c of (data.chapters || [])) await putStore("chapters", c);
+    await loadChapters();
+    await renderPage();
+    console.log("Restore completed");
+    alert("Restore complete.");
+  } catch (err) { console.error("Restore error:", err); alert("Restore failed: " + err.message); }
+}
+function typeFromTag(tag) {
+  if (tag === "pdf") return "application/pdf";
+  if (tag === "image") return "image/png";
+  if (tag === "video") return "video/mp4";
+  if (tag === "dwg") return "application/octet-stream";
+  return "application/octet-stream";
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    try {
+      const fr = new FileReader();
+      fr.onerror = () => reject(fr.error || new Error("readAsDataURL failed"));
+      fr.onload = () => {
+        const res = String(fr.result || "");
+        const idx = res.indexOf("base64,");
+        resolve(idx >= 0 ? res.slice(idx + 7) : "");
+      };
+      fr.readAsDataURL(blob);
+    } catch (err) { reject(err); }
+  });
+}
+
+// Bind events
+async function bindEvents() {
+  $("#btnSignIn").addEventListener("click", () => {
+    console.log("Sign in clicked");
+    $("#loginModal").style.display = "flex";
+    $("#loginRole").value = "user";
+    $("#loginPass").value = "";
+    setTimeout(() => {
+      const passInput = $("#loginPass");
+      if (passInput) passInput.focus();
+      else console.error("Password input not found");
+    }, 50);
+  });
+  $("#btnCancelLogin").addEventListener("click", () => $("#loginModal").style.display = "none");
+  $("#btnDoLogin").addEventListener("click", async () => {
+    console.log("Attempting login"); // Debug
+    const role = $("#loginRole").value; const pass = $("#loginPass").value;
+    const pw = pagePasswords(S.page)[role === "admin" ? "admin" : "user"];
+    if (pass === pw) {
+      $("#loginModal").style.display = "none";
+      S.role = role;
+      console.log("Login successful, role:", role); // Debug
+      await renderPage();
+    } else alert("Wrong password for this page.");
+  });
+  document.addEventListener("keydown", (e) => {
+    if ($("#loginModal").style.display === "flex" && e.key === "Enter") { e.preventDefault(); doLogin(); }
+    if ($("#loginModal").style.display === "flex" && e.key === "Escape") { e.preventDefault(); $("#loginModal").style.display = "none"; }
+  });
+  $("#btnSignOut").addEventListener("click", () => { S.role = null; renderPage(); });
+
+  $("#btnAdminPanel").addEventListener("click", () => $("#adminSide").classList.add("open"));
+  $("#btnCloseSide").addEventListener("click", () => $("#adminSide").classList.remove("open"));
+  $("#btnApplyGlobal").addEventListener("click", async () => {
+    const a = $("#globAdminPass").value.trim(); const u = $("#globUserPass").value.trim();
+    if (a) S.creds.globalAdmin = a; if (u) S.creds.globalUser = u; await saveGlobalCreds();
+    $("#globAdminPass").value = ""; $("#globUserPass").value = ""; alert("Global passwords saved.");
+  });
+  $("#btnApplyPage").addEventListener("click", async () => {
+    const a = $("#pgAdminPass").value.trim(); const u = $("#pgUserPass").value.trim();
+    if (!S.creds.perPage[S.page]) S.creds.perPage[S.page] = {};
+    S.creds.perPage[S.page].admin = a || undefined; S.creds.perPage[S.page].user = u || undefined;
+    await savePerPageCreds(); await setLock(S.page, $("#lockPage").checked);
+    await renderPage(); alert("Page settings applied.");
+  });
+  $("#btnSaveVer").addEventListener("click", async () => {
+    const v = $("#verInput").value.trim() || DEFAULTS.versionTag;
+    S.meta.versionTag = v; await saveMeta();
+  });
+
+  $("#btnThemeToggle").addEventListener("click", toggleTheme);
+
+  const drop = $("#dropHost"); const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  ["dragenter", "dragover", "dragleave", "drop"].forEach(ev => drop.addEventListener(ev, stop));
+  drop.addEventListener("dragenter", () => drop.classList.add("drag"));
+  drop.addEventListener("dragover", () => drop.classList.add("drag"));
+  drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+  drop.addEventListener("drop", () => drop.classList.remove("drag"));
+  drop.addEventListener("click", () => $("#htmlPicker").click());
+  drop.addEventListener("drop", (e) => {
+    const files = e.dataTransfer.files; if (!files?.length) return;
+    for (const f of files) enqueue(f, "module");
+  });
+  $("#htmlPicker").addEventListener("change", (e) => {
+    const files = e.target.files; if (!files?.length) return;
+    for (const f of files) enqueue(f, "module");
+    e.target.value = "";
+  });
+  $("#btnReplace").addEventListener("click", () => $("#htmlPicker").click());
+  $("#btnRemove").addEventListener("click", async () => {
+    if (confirm("Remove the current module for this page?")) { await removePageRec(S.page); await renderPage(); }
+  });
+
+  const libDrop = $("#libDrop");
+  ["dragenter", "dragover", "dragleave", "drop"].forEach(ev => libDrop.addEventListener(ev, stop));
+  libDrop.addEventListener("dragenter", () => libDrop.classList.add("drag"));
+  libDrop.addEventListener("dragover", () => libDrop.classList.add("drag"));
+  libDrop.addEventListener("dragleave", () => libDrop.classList.remove("drag"));
+  libDrop.addEventListener("drop", () => libDrop.classList.remove("drag"));
+  libDrop.addEventListener("drop", (e) => {
+    if (!isAdmin()) { alert("Switch to Admin to add files."); return; }
+    const files = e.dataTransfer.files; if (!files?.length) return;
+    S.batch.total = files.length; S.batch.processed = 0; S.batch.totalSize = Array.from(files).reduce((sum, f) => sum + f.size, 0); S.batch.processedSize = 0;
+    updateBatchProgress();
+    for (const f of files) enqueue(f, "library");
+  });
+  $("#btnLibPick").addEventListener("click", () => $("#libPicker").click());
+  $("#libPicker").addEventListener("change", (e) => {
+    if (!isAdmin()) { alert("Switch to Admin to add files."); e.target.value = ""; return; }
+    const files = e.target.files; if (!files?.length) return;
+    S.batch.total = files.length; S.batch.processed = 0; S.batch.totalSize = Array.from(files).reduce((sum, f) => sum + f.size, 0); S.batch.processedSize = 0;
+    updateBatchProgress();
+    for (const f of files) enqueue(f, "library"); e.target.value = "";
+  });
+
+  $("#btnAddChapter").addEventListener("click", async () => {
+    const name = $("#newChapterInput").value.trim();
+    if (name) {
+      await addChapter(name);
+      $("#newChapterInput").value = "";
+    }
+  });
+
+  $("#btnBackup").addEventListener("click", async () => await doBackup());
+  $("#btnRestore").addEventListener("click", () => $("#restoreFile").click());
+  $("#restoreFile").addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    await doRestore(f); e.target.value = "";
+  });
+
+  $("#btnClosePreview").addEventListener("click", () => {
+    $("#previewModal").style.display = "none";
+    $("#previewContent").innerHTML = "";
+  });
+}
+
+// Init
+(async function init() {
+  try { 
+    console.log("Initializing IADS"); // Debug
+    S.db = await openDB(); 
+    S.dbOK = true; 
+  } catch (err) { 
+    S.dbOK = false; 
+    $("#dbError").style.display = "block"; 
+    console.error("Init DB error:", err); 
+  }
+  if (S.dbOK) { 
+    await loadCreds(); 
+    await loadMeta(); 
+    await loadChapters(); 
+  }
+  updateTabs(); 
+  await bindEvents(); 
+  await renderPage();
+  applyHeaderState();
+  console.log("Initialization complete, dbOK:", S.dbOK, "role:", S.role);
+})();
+</script>
+</body>
+</html>
